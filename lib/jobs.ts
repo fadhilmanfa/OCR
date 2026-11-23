@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { JobProgress, JobStage, PageProgress, ProcessPage, ProcessResult } from "@/components/types";
 
-export const OUTPUT_TTL_MS = 30 * 60 * 1000;
+export const OUTPUT_TTL_MS = 5 * 60 * 60 * 1000;
 export const OUTPUT_DIR = path.resolve(process.cwd(), "outputs");
 const METADATA_FILE = ".job.json";
 const jobGlobal = globalThis as typeof globalThis & {

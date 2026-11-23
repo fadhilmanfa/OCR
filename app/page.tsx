@@ -24,7 +24,7 @@ import { LANG_SHORT } from "@/lib/languages";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-const RESULT_TTL_SECONDS = 30 * 60; // samakan dengan OUTPUT_TTL_MS di lib/jobs.ts
+const RESULT_TTL_SECONDS = 5 * 60 * 60; // samakan dengan OUTPUT_TTL_MS di lib/jobs.ts
 const WARNING_THRESHOLDS = [60, 180, 300]; // 1 mnt, 3 mnt, 5 mnt
 
 const OCR_SHORT: Record<string, string> = {
@@ -527,23 +527,31 @@ export default function Home() {
           <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-end gap-3 px-4 sm:px-6">
             {(() => {
               const total = RESULT_TTL_SECONDS;
-              const fraction = Math.min(1, Math.max(0, remainingSeconds / total));
-              const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
-              const secs = Math.max(0, remainingSeconds) % 60;
+              const remaining = Math.max(0, remainingSeconds);
+              const fraction = Math.min(1, remaining / total);
+              const hours = Math.floor(remaining / 3600);
+              const mins = Math.floor((remaining % 3600) / 60);
+              const secs = remaining % 60;
+              const display = hours > 0
+                ? `${hours}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+                : `${mins}:${String(secs).padStart(2, "0")}`;
+              const label = hours > 0
+                ? `${hours} jam ${mins} menit ${secs} detik`
+                : `${mins} menit ${secs} detik`;
               return (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <div
                       role="timer"
-                      aria-label={`Sisa ${mins} menit ${secs} detik sebelum dihapus`}
+                      aria-label={`Sisa ${label} sebelum dihapus`}
                       tabIndex={0}
-                      className="relative flex h-10 w-28 cursor-help items-center justify-between gap-3 border px-2.5 font-mono text-[11px] outline-none"
+                      className="relative flex h-10 w-32 cursor-help items-center justify-between gap-3 border px-2.5 font-mono text-[11px] outline-none"
                     >
                       <span className="text-muted-foreground text-[9px] uppercase tracking-[0.14em]">
                         Sisa
                       </span>
                       <span className="font-semibold tabular-nums">
-                        {mins}:{String(secs).padStart(2, "0")}
+                        {display}
                       </span>
                       <span
                         aria-hidden="true"
@@ -557,7 +565,7 @@ export default function Home() {
                     </div>
                   </TooltipTrigger>
                   <TooltipContent side="top" className="max-w-60">
-                    Sisa {mins} menit {secs} detik lagi sebelum hasil dihapus otomatis.
+                    Sisa {label} lagi sebelum hasil dihapus otomatis.
                   </TooltipContent>
                 </Tooltip>
               );

@@ -1,4 +1,4 @@
-// Metadata render per halaman, disimpan bersama output job (TTL 30 menit).
+// Metadata render per halaman, disimpan bersama output job (TTL 5 jam).
 // Dipakai editor mask manual: butuh gambar ASLI + daftar terjemahan + mask
 // otomatis agar halaman bisa dirender ulang tanpa mengulang OCR/translate.
 import fs from "fs";
