@@ -181,10 +181,10 @@ Cek kesehatan + status key: http://localhost:3000/api/health
 
 ### Sesi dan masa simpan hasil
 
-Hasil disimpan selama **30 menit sejak pemrosesan selesai**, lalu folder job
+Hasil disimpan selama **5 jam sejak pemrosesan selesai**, lalu folder job
 beserta PNG, ZIP, PDF, dan metadata dihapus otomatis. Refresh, polling, dan
 unduhan tidak memperpanjang batas waktu. File parsial job gagal dibersihkan
-30 menit sejak kegagalan. Hitung mundur ditampilkan di halaman hasil.
+5 jam sejak kegagalan. Hitung mundur ditampilkan di halaman hasil.
 
 Sesi tab menyimpan ID job terakhir, pilihan pemrosesan, dan API key. Refresh
 melanjutkan pemantauan job yang sudah diterima server atau menampilkan hasil
@@ -193,7 +193,7 @@ Tombol **Proses baru** mempertahankan pengaturan dan key. Sesi tidak dijanjikan
 lintas perangkat atau setelah tab ditutup.
 
 Koreksi mask disimpan di server bersama hasil (gambar asli + metadata render)
-selama hasil belum kedaluwarsa. Koreksi **tidak memperpanjang** batas 30 menit;
+selama hasil belum kedaluwarsa. Koreksi **tidak memperpanjang** batas 5 jam;
 setelah itu halaman asli ikut terhapus dan editor tidak bisa dipakai lagi.
 
 Preferensi editor (layar penuh, alat, ukuran brush, tab aktif) dan draf
