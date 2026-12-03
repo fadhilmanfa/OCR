@@ -13,6 +13,7 @@ import { normalizeAppLang, type AppLang } from "@/lib/languages";
 import { translateBatch } from "@/lib/translate";
 import { overlayTranslations, type CleanArea } from "@/lib/overlay";
 import { buildJobArchives } from "@/lib/jobFiles";
+import { colorizeCgan, colorizeLocal, colorizePage } from "@/lib/colorize";
 import {
   SOURCE_DIR,
   safeSourceName,
@@ -162,16 +163,28 @@ export async function processCollectedImages(
     cleanMode?: CleanMode;
     // "translate" = OCR/terjemah/lettering; "clean" = hanya timpa bubble.
     mode?: ProcessMode;
+    // Mode "colorize": "local" (default) atau "colab" (MangaNinja di server COLORIZE_URL).
+    colorEngine?: "local" | "colab";
+    // Gambar berwarna acuan (opsional di Lokal, wajib di Colab).
+    reference?: Buffer;
     onProgress?: ProgressCallback;
   },
 ): Promise<{ pages: PageResult[]; provider: string; ocrEngine: OcrEngine; sourceLang: AppLang; targetLang: AppLang }> {
   const { jobId, jobDir, provider, bubbleParam, ocrEngine } = opts;
   const processMode = normalizeProcessMode(opts.mode);
   const cleanOnly = processMode === "clean";
+  const colorize = processMode === "colorize";
+  // Colab -> MangaNinja (referensi wajib); Lokal -> cGAN bila ada referensi, v2 bila tidak.
+  const hasRef = !!opts.reference?.length;
+  if (colorize && opts.colorEngine === "colab" && !hasRef) {
+    throw new Error("Mode Colab butuh gambar referensi berwarna.");
+  }
+  const colorEngine =
+    opts.colorEngine === "colab" ? "color-ninja" : hasRef ? "color-cgan" : "color-v2";
   const cleanMode = opts.cleanMode ? normalizeCleanMode(opts.cleanMode) : "white";
   const sourceLang = normalizeAppLang(opts.sourceLangRaw ?? "en", "en");
   const targetLang = normalizeAppLang(opts.targetLangRaw ?? "id", "id");
-  if (!cleanOnly && sourceLang === targetLang) {
+  if (processMode === "translate" && sourceLang === targetLang) {
     throw new Error("Bahasa sumber dan target sama — pilih pasangan berbeda.");
   }
   if (cleanOnly && bubbleParam === "0") {
@@ -238,7 +251,9 @@ export async function processCollectedImages(
   // useGoogleRegions melewati YOLO total (tanpa Python/model): region
   // datang dari blok teks Google per halaman di dalam loop di bawah.
   // Mode bersih selalu butuh YOLO: tanpa bubble tidak ada yang bisa ditimpa.
-  const useBubble = cleanOnly
+  const useBubble = colorize
+    ? false
+    : cleanOnly
     ? bubbleEnabled(true)
     : !useGoogleRegions && bubbleEnabled(bubbleParam !== "0");
   if (cleanOnly && !useBubble) {
@@ -292,6 +307,68 @@ export async function processCollectedImages(
     let undetected = 0;
     const base = baseFor(N, i);
     const span = pageSpan(N);
+
+    // ---- Mode coloring: halaman diwarnai server MangaNinja, tanpa OCR.
+    if (colorize) {
+      onEvent({
+        percent: base + span * 0.2,
+        stage: "overlay",
+        message: `Halaman ${i + 1}/${N}: mewarnai...`,
+        currentPage: i,
+        totalPages: N,
+        pageIndex: i,
+        pagePatch: { stage: "overlay", bubbleCount: 0, ocrTexts: 0, totalTexts: 0 },
+      });
+      const colored =
+        colorEngine === "color-ninja"
+          ? await colorizePage(normalized, opts.reference!)
+          : colorEngine === "color-cgan"
+            ? await colorizeCgan(normalized, opts.reference!)
+            : await colorizeLocal(normalized);
+      const outBuf = await sharp(colored).png().toBuffer();
+      const rawBase = path.parse(img.name).name || `page-${i + 1}`;
+      let outName = `${rawBase}.png`;
+      let dup = 2;
+      while (usedNames.has(outName) || fs.existsSync(path.join(jobDir, outName))) {
+        outName = `${rawBase}_${dup}.png`;
+        dup++;
+      }
+      usedNames.add(outName);
+      fs.writeFileSync(path.join(jobDir, outName), outBuf);
+      const sourceFile = safeSourceName(outName, i);
+      // Sumber = halaman asli hitam-putih (dipakai koreksi coretan /recolor).
+      fs.writeFileSync(sourceFilePath(jobDir, sourceFile), normalized);
+      renderStore.pages[outName] = {
+        file: outName,
+        sourceFile,
+        width,
+        height,
+        cleanMode,
+        items: [],
+        cleanAreas: [],
+        autoMaskEdits: [],
+        manualStrokes: [],
+        undetected: 0,
+      };
+      pages.push({
+        file: outName,
+        url: `/api/outputs/${jobId}/${encodeURIComponent(outName)}`,
+        via: colorEngine,
+        bubbleCount: 0,
+        undetected: 0,
+        boxes: [],
+      });
+      onEvent({
+        percent: base + span * 0.98,
+        stage: "overlay",
+        message: `Halaman ${i + 1}/${N} berwarna`,
+        currentPage: i + 1,
+        totalPages: N,
+        pageIndex: i,
+        pagePatch: { stage: "done", via: colorEngine },
+      });
+      continue;
+    }
 
     // ---- Mode "Bersihkan saja": timpa SELURUH bubble, tanpa OCR/translate.
     // Dipakai untuk mengecek dulu apakah semua bubble tertutup rapi.

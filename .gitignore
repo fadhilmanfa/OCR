@@ -57,3 +57,6 @@ __pycache__/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# coloring: repo + bobot model lokal
+colorizer/vendor/

@@ -69,6 +69,7 @@ export default function Home() {
     updateResultPage,
   } = useJobSession();
   const [uploading, setUploading] = useState(false);
+  const [reference, setReference] = useState<File | null>(null);
   const queue = useFileQueue(busy || uploading);
   const {
     view: previewView,
@@ -202,7 +203,7 @@ export default function Home() {
     return () => window.removeEventListener("wheel", onWheel);
   }, [showResult, explicitView, setThumbWidth]);
 
-  async function handleProcess() {
+  async function handleProcess(colorize: false | "local" | "colab" = false) {
     if (submitting.current || busy || uploading) return;
     if (!queue.files.length) {
       toast.error("Pilih file dulu", {
@@ -211,13 +212,13 @@ export default function Home() {
       return;
     }
     const cleanOnly = settings.mode === "clean";
-    if (cleanOnly && (settings.bubble === "0" || settings.bubble === "google")) {
+    if (!colorize && cleanOnly && (settings.bubble === "0" || settings.bubble === "google")) {
       toast.error("Mode bersih butuh deteksi bubble", {
         description: "Pilih Ogkalu atau Psimera — bukan Matikan/Google.",
       });
       return;
     }
-    if (!cleanOnly && settings.sourceLang === settings.targetLang) {
+    if (!colorize && !cleanOnly && settings.sourceLang === settings.targetLang) {
       toast.error("Bahasa sumber dan target sama", {
         description: "Pilih pasangan bahasa yang berbeda.",
       });
@@ -226,21 +227,27 @@ export default function Home() {
 
     const form = new FormData();
     for (const file of queue.files) form.append("files", file);
-    form.append("provider", settings.provider);
-    form.append("bubble", settings.bubble);
-    form.append("ocrEngine", settings.ocrEngine);
-    form.append("sourceLang", settings.sourceLang);
-    form.append("targetLang", settings.targetLang);
-    form.append("cleanMode", settings.cleanMode);
-    form.append("mode", settings.mode);
-    if (
-      (settings.provider === "openrouter" || settings.ocrEngine === "vision_llm") &&
-      settings.apiKey.trim()
-    ) {
-      form.append("apiKey", settings.apiKey.trim());
-    }
-    if (settings.ocrEngine === "google_vision" && (settings.googleApiKey ?? "").trim()) {
-      form.append("googleApiKey", (settings.googleApiKey ?? "").trim());
+    if (colorize) {
+      form.append("mode", "colorize");
+      form.append("engine", colorize);
+      if (reference) form.append("reference", reference);
+    } else {
+      form.append("provider", settings.provider);
+      form.append("bubble", settings.bubble);
+      form.append("ocrEngine", settings.ocrEngine);
+      form.append("sourceLang", settings.sourceLang);
+      form.append("targetLang", settings.targetLang);
+      form.append("cleanMode", settings.cleanMode);
+      form.append("mode", settings.mode);
+      if (
+        (settings.provider === "openrouter" || settings.ocrEngine === "vision_llm") &&
+        settings.apiKey.trim()
+      ) {
+        form.append("apiKey", settings.apiKey.trim());
+      }
+      if (settings.ocrEngine === "google_vision" && (settings.googleApiKey ?? "").trim()) {
+        form.append("googleApiKey", (settings.googleApiKey ?? "").trim());
+      }
     }
 
     submitting.current = true;
@@ -257,7 +264,7 @@ export default function Home() {
       }
       onJobStarted(started.jobId);
       queue.clear(true);
-      toast.loading("Memproses komik…", {
+      toast.loading(colorize ? "Mewarnai komik…" : "Memproses komik…", {
         id: jobToastId.current,
         description: "Menyiapkan halaman pertama.",
       });
@@ -385,6 +392,9 @@ export default function Home() {
                   hasResult={result !== null}
                   progressPercent={progress?.percent ?? 0}
                   onProcess={() => void handleProcess()}
+                  reference={reference}
+                  onReferenceChange={setReference}
+                  onColorize={(engine) => void handleProcess(engine)}
                 />
               </div>
             )}

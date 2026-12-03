@@ -23,7 +23,8 @@ export function normalizeCleanMode(value: unknown): CleanMode {
 
 // Mode proses: terjemahkan seperti biasa, atau hanya bersihkan (timpa bubble)
 // tanpa OCR/translate. "clean" dipakai untuk mengecek coverage bubble dulu.
-export const PROCESS_MODES = ["translate", "clean"] as const;
+// "colorize" = warnai halaman via server MangaNinja (lib/colorize.ts).
+export const PROCESS_MODES = ["translate", "clean", "colorize"] as const;
 
 export type ProcessMode = (typeof PROCESS_MODES)[number];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -11,6 +11,8 @@ import {
   Info,
   Languages,
   Loader2,
+  Palette,
+  ScanText,
   Settings2,
 } from "lucide-react";
 import type { ProcessingSettings } from "./useJobSession";
@@ -68,7 +70,17 @@ interface Props {
   hasResult: boolean;
   progressPercent: number;
   onProcess: () => void;
+  reference: File | null;
+  onReferenceChange: (file: File | null) => void;
+  onColorize: (engine: "local" | "colab") => void;
 }
+
+type PanelTab = "ocr" | "coloring";
+
+const PANEL_TABS = [
+  { value: "ocr", label: "OCR", icon: ScanText },
+  { value: "coloring", label: "Coloring", icon: Palette },
+] as const;
 
 export default function ControlPanel({
   settings,
@@ -79,6 +91,9 @@ export default function ControlPanel({
   hasResult,
   progressPercent,
   onProcess,
+  reference,
+  onReferenceChange,
+  onColorize,
 }: Props) {
   const {
     provider,
@@ -94,9 +109,40 @@ export default function ControlPanel({
 
   const [showApiKey, setShowApiKey] = useState(false);
   const [showGoogleApiKey, setShowGoogleApiKey] = useState(false);
+  const [tab, setTab] = useState<PanelTab>("ocr");
+  const [colorMode, setColorMode] = useState<"local" | "colab">("local");
+  const [referenceUrl, setReferenceUrl] = useState<string | null>(null);
+
+  // Pola sama dengan UploadDropzone: aman terhadap cleanup StrictMode.
+  useEffect(() => {
+    const url = reference ? URL.createObjectURL(reference) : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReferenceUrl(url);
+    if (!url) return;
+    return () => URL.revokeObjectURL(url);
+  }, [reference]);
 
   const patch = (next: Partial<ProcessingSettings>) =>
     onSettingsChange({ ...settings, ...next });
+
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = PANEL_TABS.findIndex((item) => item.value === tab);
+    const last = PANEL_TABS.length - 1;
+    const nextIndex =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? last
+          : (index + (event.key === "ArrowRight" ? 1 : last)) % PANEL_TABS.length;
+    const next = PANEL_TABS[nextIndex];
+    setTab(next.value);
+    event.currentTarget
+      .closest('[role="tablist"]')
+      ?.querySelector<HTMLButtonElement>(`#panel-tab-${next.value}`)
+      ?.focus();
+  };
 
   const cleanOnly = mode === "clean";
   const locked = busy || uploading;
@@ -127,7 +173,54 @@ export default function ControlPanel({
           </h2>
         </div>
 
-        <div className="divide-y">
+        <div
+          role="tablist"
+          aria-label="Fitur panel"
+          className="grid grid-cols-2 border-b"
+        >
+          {PANEL_TABS.map((item, index) => {
+            const active = tab === item.value;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                id={`panel-tab-${item.value}`}
+                aria-controls={`panel-${item.value}`}
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(item.value)}
+                onKeyDown={onTabKeyDown}
+                className={cn(
+                  "relative flex h-11 items-center justify-center gap-2 font-mono text-[10px] font-medium uppercase tracking-[0.18em] transition-colors",
+                  index > 0 && "border-l",
+                  active
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/30"
+                )}
+              >
+                <Icon aria-hidden="true" className="size-3.5" />
+                {item.label}
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute inset-x-0 bottom-0 h-0.5 transition-colors",
+                    active ? "bg-foreground" : "bg-transparent"
+                  )}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-ocr"
+          aria-labelledby="panel-tab-ocr"
+          hidden={tab !== "ocr"}
+          className="divide-y"
+        >
           <section aria-label="Bahasa" className="space-y-3 p-5">
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
               <div className="min-w-0 space-y-1.5">
@@ -526,8 +619,90 @@ export default function ControlPanel({
           </div>
         </div>
 
+        <div
+          role="tabpanel"
+          id="panel-coloring"
+          aria-labelledby="panel-tab-coloring"
+          hidden={tab !== "coloring"}
+          className="space-y-3 p-5"
+        >
+          <div role="group" aria-label="Mode coloring" className="grid grid-cols-2 border">
+            {(
+              [
+                ["local", "Lokal"],
+                ["colab", "Colab"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={colorMode === value}
+                disabled={locked}
+                onClick={() => setColorMode(value)}
+                className={cn(
+                  "h-9 text-xs font-medium transition-colors disabled:opacity-50",
+                  colorMode === value ? "bg-foreground text-background" : "hover:bg-muted",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-muted-foreground text-[11px] leading-relaxed">
+            {colorMode === "local"
+              ? "Jalan di PC ini. Tanpa referensi: warna ditebak otomatis (manga-colorization-v2). Dengan referensi: warna mengikuti gaya/palet gambar itu (Example-Based cGAN) — bukan per karakter. Koreksi warna bisa dicoret per halaman setelah selesai."
+              : "Jalan di server Colab (MangaNinja): warna dicocokkan per karakter/objek dengan gambar referensi, jauh lebih akurat. Referensi wajib dan notebook Colab harus aktif (lihat colorizer/README.md). Lisensi non-komersial."}
+          </p>
+          <Label
+            htmlFor="color-reference"
+            className="text-muted-foreground text-[11px] font-normal"
+          >
+            Gambar referensi berwarna {colorMode === "local" ? "(opsional)" : "(wajib)"}
+          </Label>
+          <label
+            className={cn(
+              "bg-muted/30 hover:bg-muted/50 focus-within:ring-ring focus-within:ring-2 flex aspect-square w-full cursor-pointer items-center justify-center overflow-hidden border border-dashed transition-colors",
+              locked && "pointer-events-none opacity-50",
+            )}
+          >
+            {referenceUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- blob URL lokal
+              <img
+                src={referenceUrl}
+                alt="Pratinjau referensi warna"
+                className="size-full object-contain"
+              />
+            ) : (
+              <span className="text-muted-foreground flex flex-col items-center gap-2 text-xs">
+                <Palette aria-hidden="true" className="size-6" />
+                Pilih gambar
+              </span>
+            )}
+            <Input
+              id="color-reference"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              disabled={locked}
+              onChange={(event) => onReferenceChange(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          {reference && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={locked}
+              onClick={() => onReferenceChange(null)}
+              className="w-full"
+            >
+              Hapus referensi
+            </Button>
+          )}
+        </div>
+
         <div className="bg-muted/20 space-y-3 border-t p-5">
-          {(cleanBubbleInvalid || sameLang) && (
+          {tab === "ocr" && (cleanBubbleInvalid || sameLang) && (
             <p
               role="alert"
               className="flex items-start gap-2 text-[11px] leading-relaxed"
@@ -555,7 +730,21 @@ export default function ControlPanel({
             </div>
           )}
 
-          {hasResult ? (
+          {tab === "coloring" ? (
+            <Button
+              type="button"
+              onClick={() => onColorize(colorMode)}
+              disabled={!fileCount || (colorMode === "colab" && !reference) || locked}
+              className="h-11 w-full"
+            >
+              {locked ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Palette className="size-4" />
+              )}
+              {busy ? `Mewarnai ${percent}%` : `Warnai ${fileCount} halaman`}
+            </Button>
+          ) : hasResult ? (
             <Button asChild variant="outline" className="h-11 w-full">
               <a href="#hasil">
                 <ArrowRight className="size-4" />

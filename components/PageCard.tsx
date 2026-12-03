@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pencil } from "lucide-react";
 import type { ProcessPage } from "./types";
 import MaskEditor from "./MaskEditor";
+import ColorHintEditor from "./ColorHintEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,6 +43,7 @@ export default function PageCard({
   const src = LANG_SHORT[normalizeAppLang(sourceLang, "en")];
   const tgt = LANG_SHORT[normalizeAppLang(targetLang, "id")];
   const isClean = page.via?.startsWith("clean");
+  const isColor = page.via?.startsWith("color-");
   const viaLabel = isClean
     ? `${page.bubbleCount ?? 0} bubble ditimpa (mode bersih)`
     : page.via?.startsWith("yolo")
@@ -83,7 +85,7 @@ export default function PageCard({
             onClick={() => setEditing(true)}
             className="pointer-events-auto shadow-sm transition-opacity md:pointer-events-none md:opacity-0 md:group-hover:pointer-events-auto md:group-hover:opacity-100 md:group-focus-within:pointer-events-auto md:group-focus-within:opacity-100"
           >
-            <Pencil /> Koreksi mask
+            <Pencil /> {isColor ? "Koreksi warna" : "Koreksi mask"}
           </Button>
         </div>
       </div>
@@ -93,6 +95,10 @@ export default function PageCard({
       {isClean ? (
         <p className="text-muted-foreground text-xs">
           Mode bersih: {page.bubbleCount ?? 0} bubble ditimpa, tanpa terjemahan.
+        </p>
+      ) : isColor ? (
+        <p className="text-muted-foreground text-xs">
+          Diwarnai dengan {page.via === "color-ninja" ? "MangaNinja (Colab, referensi)" : page.via === "color-cgan" ? "Example-Based cGAN (Lokal, referensi)" : "manga-colorization-v2 (Lokal, otomatis)"}. Koreksi warna memakai v2.
         </p>
       ) : page.boxes.length === 0 ? (
         <p className="text-muted-foreground text-xs">
@@ -118,7 +124,24 @@ export default function PageCard({
           </AccordionItem>
         </Accordion>
       )}
-      {editing && (
+      {editing && isColor && (
+        <ColorHintEditor
+          jobId={jobId}
+          file={page.file}
+          imageUrl={shownVersion ? `${page.url}?v=${shownVersion}` : page.url}
+          onClose={() => setEditing(false)}
+          onSaved={(v, archivesUpdated) => {
+            setVersion(v);
+            onJobSaved?.(v);
+            setNotice(
+              archivesUpdated
+                ? "Warna diperbarui. ZIP/PDF ikut diperbarui."
+                : "Warna diperbarui. ZIP/PDF gagal diperbarui — unduh ulang nanti.",
+            );
+          }}
+        />
+      )}
+      {editing && !isColor && (
         <MaskEditor
           jobId={jobId}
           file={page.file}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import path from "path";
 import fs from "fs";
 import crypto from "crypto";
+import { colorizeConfig } from "@/lib/colorize";
 import { resolveOcrEngine } from "@/lib/ocrEngine";
 import { googleVisionConfig } from "@/lib/ocrGoogleVision";
 import { openRouterConfig } from "@/lib/translate";
@@ -72,6 +73,8 @@ export async function POST(req: Request) {
     const modeField = form.get("mode");
     if (typeof modeField === "string" && modeField) processMode = normalizeProcessMode(modeField);
     const cleanOnly = processMode === "clean";
+    // Coloring & bersih tidak memakai OCR/terjemahan: lewati cek bahasa/key.
+    const needsOcr = processMode === "translate";
     // Mode bersih hanya menimpa bubble YOLO: tidak ada OCR, jadi tak butuh
     // API key, bahasa sumber/target, atau region Google.
     if (cleanOnly && (bubbleParam === "0" || bubbleParam === "google")) {
@@ -82,13 +85,13 @@ export async function POST(req: Request) {
     }
     const sourceLang = normalizeAppLang(sourceLangRaw, "en");
     const targetLang = normalizeAppLang(targetLangRaw, "id");
-    if (!cleanOnly && sourceLang === targetLang) {
+    if (needsOcr && sourceLang === targetLang) {
       return NextResponse.json(
         { error: "Bahasa sumber dan target sama — pilih pasangan berbeda." },
         { status: 400 },
       );
     }
-    if (!cleanOnly && (provider === "openrouter" || ocrEngine === "vision_llm") && !apiKey) {
+    if (needsOcr && (provider === "openrouter" || ocrEngine === "vision_llm") && !apiKey) {
       return NextResponse.json(
         { error: "Masukkan API key OpenRouter di UI atau atur OPENROUTER_API_KEY di .env." },
         { status: 400 },
@@ -100,7 +103,7 @@ export async function POST(req: Request) {
     const { apiKey: googleApiKey } = googleVisionConfig(
       typeof googleKeyField === "string" ? googleKeyField : undefined,
     );
-    if (!cleanOnly && ocrEngine === "google_vision" && !googleApiKey) {
+    if (needsOcr && ocrEngine === "google_vision" && !googleApiKey) {
       return NextResponse.json(
         { error: "Masukkan API key Google Vision di UI atau atur GOOGLE_VISION_API_KEY di .env." },
         { status: 400 },
@@ -109,11 +112,37 @@ export async function POST(req: Request) {
     // Region bubble "google" hanya sah dengan OCR google_vision (teks dan
     // region harus dari response API yang sama). Gagal eksplisit di sini
     // agar tak ada perilaku diam-diam.
-    if (bubbleParam === "google" && ocrEngine !== "google_vision") {
+    if (needsOcr && bubbleParam === "google" && ocrEngine !== "google_vision") {
       return NextResponse.json(
         { error: "Deteksi bubble 'Google' butuh OCR engine 'Google Vision'. Pilih keduanya, atau kembalikan bubble ke Ogkalu/Psimera." },
         { status: 400 },
       );
+    }
+
+    let reference: Buffer | undefined;
+    const colorEngine = form.get("engine") === "colab" ? "colab" : "local";
+    const ref = form.get("reference");
+    if (processMode === "colorize") {
+      if (colorEngine === "colab") {
+        if (!(ref instanceof File) || !ref.size) {
+          return NextResponse.json({ error: "Mode Colab butuh gambar referensi berwarna." }, { status: 400 });
+        }
+        if (!colorizeConfig().url) {
+          return NextResponse.json(
+            { error: "Mode Colab butuh server MangaNinja (COLORIZE_URL belum diisi). Jalankan notebook Colab lalu isi .env — lihat colorizer/README.md. Atau pilih mode Lokal." },
+            { status: 400 },
+          );
+        }
+      }
+      if (ref instanceof File && ref.size) {
+        if (!ref.type.startsWith("image/")) {
+          return NextResponse.json({ error: "Referensi harus gambar (JPG/PNG/WEBP)." }, { status: 400 });
+        }
+        if (ref.size > 10 * 1024 * 1024) {
+          return NextResponse.json({ error: "Gambar referensi maksimal 10 MB." }, { status: 400 });
+        }
+        reference = Buffer.from(await ref.arrayBuffer());
+      }
     }
 
     const files = form.getAll("files").filter((v): v is File => v instanceof File && v.size > 0);
@@ -160,6 +189,8 @@ export async function POST(req: Request) {
           targetLangRaw: targetLang,
           cleanMode,
           mode: processMode,
+          reference,
+          colorEngine,
           onProgress: (e) => {
             patchJob(jobId, {
               percent: e.percent,

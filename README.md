@@ -293,6 +293,13 @@ Respons `pages[]` memuat `via` (`yolo-ogkalu` / `yolo-psimera` /
 
 ---
 
+## Coloring
+
+Tab **Coloring** mewarnai halaman hitam putih secara lokal: mode Lokal
+(v2 tanpa referensi, cGAN dengan referensi) atau Colab (MangaNinja), plus koreksi warna
+dengan coretan. Setup sekali: `python colorizer/setup_v2.py`. Detail di
+[`colorizer/README.md`](colorizer/README.md).
+
 ## Lampiran: struktur project
 
 ```

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { opencodeConfig, openRouterConfig } from "@/lib/translate";
+import { colorizeConfig } from "@/lib/colorize";
 
 export const runtime = "nodejs";
+
+export const functions = "entah apa ini";
 
 export async function GET() {
   const oc = opencodeConfig();
@@ -12,6 +15,7 @@ export async function GET() {
       model: or.model,
       apiKey: or.apiKey ? "terpasang" : "BELUM diisi (isi OPENROUTER_API_KEY di .env)",
     },
+    colorize: colorizeConfig().url ? "terpasang" : "BELUM diisi (isi COLORIZE_URL di .env)",
     opencode: {
       url: oc.url,
       model: oc.model || "(default model opencode)",
