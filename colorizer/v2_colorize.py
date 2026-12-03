@@ -18,6 +18,8 @@ from PIL import Image  # noqa: E402
 
 sys.path.insert(0, HERE)
 from panels import find_panels, finish  # noqa: E402
+import device  # noqa: E402
+from device import pick as device_pick  # noqa: E402
 
 
 def model_size(w: int, h: int, size: int) -> int:
@@ -44,7 +46,7 @@ def main():
     sys.path.insert(0, VENDOR)
     from colorizator import MangaColorizator
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = device_pick()
     col = MangaColorizator(device, "networks/generator.zip", "networks/extractor.pth")
 
     page = Image.open(page_path).convert("RGB")
@@ -73,4 +75,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    device.run(main)

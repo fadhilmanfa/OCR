@@ -19,6 +19,8 @@ from skimage import color  # noqa: E402
 
 sys.path.insert(0, HERE)
 from panels import find_panels, finish_chroma  # noqa: E402
+import device  # noqa: E402
+from device import pick as device_pick  # noqa: E402
 
 
 def main():
@@ -34,7 +36,7 @@ def main():
         sys.exit("cGAN belum dipasang: jalankan `python colorizer/setup_cgan.py`")
     os.chdir(VENDOR)  # models.py memuat VGG19 dari path relatif
     sys.path.insert(0, VENDOR)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = device_pick()
     # Bobot VGG disimpan dari GPU; tanpa map_location gagal di PC tanpa CUDA.
     _load = torch.load
     torch.load = lambda *args, **kw: _load(*args, **{"map_location": "cpu", **kw})
@@ -73,4 +75,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    device.run(main)
